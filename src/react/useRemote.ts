@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { RemoteStatus } from '../types';
 import { isValidRemoteUrl } from '../utils/shadowDomUtils';
-import { getRemoteStatus, loadRemote } from './loadRemote';
+import { getRemoteStatus, loadRemote } from '../host/loadRemote';
 
 export interface UseRemoteResult {
   status: RemoteStatus;

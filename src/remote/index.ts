@@ -1,8 +1,10 @@
-export { reactToWebComponent } from './reactToWebComponent';
+export { defineRemoteElement } from './defineRemoteElement';
 export { createRemoteRegistry } from './createRemoteRegistry';
 export type {
-  ComponentSource,
-  WebComponentOptions,
+  MountContext,
+  MountedInstance,
+  MountFn,
+  RemoteElementOptions,
   RemoteExposeDefinition,
   RemoteRegistryConfig,
   ExposedRemoteEntry,

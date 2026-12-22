@@ -1,6 +1,4 @@
-import { Suspense } from 'react';
-import ReactDOM from 'react-dom/client';
-import type { ComponentSource, WebComponentOptions } from '../types';
+import type { MountContext, MountedInstance, MountFn, RemoteElementOptions } from '../types';
 import {
   toCamelCase,
   parseAttributeValue,
@@ -9,48 +7,39 @@ import {
   injectStylesIntoShadowRoot,
   getObservedAttributes,
   extractAttributesToProps,
-  resolveComponentSource,
-  initializeLazyComponentPayload,
-  StylesheetSuspense,
-  StateNotifier,
   isDocumentDark,
 } from '../utils/shadowDomUtils';
 
 /**
- * Registers a React component (or lazy dynamic-import loader) as a Shadow DOM Custom Element.
- *
- * Mirrors the remote export pattern used in Shadow-DOM microfrontends:
- * - Maps HTML attributes (kebab-case) to camelCase React props with automatic JSON parsing.
- * - Exposes JS property getters/setters for complex objects, arrays, and callbacks.
- * - Supports inline CSS (`adoptedStyleSheets` / `<style>`) and external `.css` URLs (`<link>`) with Suspense.
- * - Mirrors dark mode state from `document.documentElement` and host classes.
- * - Emits `loading-change` CustomEvents and supports `onLoadingChange`.
+ * Defines a framework-agnostic custom element (with optional Shadow DOM encapsulation)
+ * backed by any mount function — Vanilla JS, Vue, Svelte, Solid, Angular, Preact, or React.
  */
-export function reactToWebComponent(
+export function defineRemoteElement(
   tagName: string,
-  componentOrLoader: ComponentSource,
-  options: WebComponentOptions = {}
+  mountFn: MountFn,
+  options: RemoteElementOptions = {}
 ): void {
   if (typeof window === 'undefined' || typeof customElements === 'undefined') {
     return;
   }
-
   if (customElements.get(tagName)) {
     return;
   }
 
-  const ResolvedComponent = resolveComponentSource(componentOrLoader);
-  const shadowMode: ShadowRootMode = options.shadowMode ?? 'open';
+  const shadowMode = options.shadowMode === undefined ? 'open' : options.shadowMode;
   const darkClass = options.darkClass ?? 'dark';
   const darkAttribute = options.darkAttribute ?? 'data-dark';
   const syncDarkMode = options.syncDarkMode !== false;
+  const parseAttr = options.parseAttribute
+    ? (value: string | null, attrName: string) => options.parseAttribute!(value, attrName)
+    : (value: string | null) => parseAttributeValue(value);
 
-  class ReactWebComponent extends HTMLElement {
-    private root: ShadowRoot;
-    private reactRoot: ReactDOM.Root | null = null;
+  class RemoteCustomElement extends HTMLElement {
+    private container: ShadowRoot | HTMLElement;
+    private instance: MountedInstance | null = null;
     private stylesApplied = false;
-    private pendingStylesheetsCount = 0;
     private stylePromises: Promise<void>[] = [];
+    private pendingStylesheetsCount = 0;
     private _isLoading = false;
     private _onLoadingChangeFn?: ((isLoading: boolean) => void) | null = null;
     private _callbacks: Record<string, Function> = {};
@@ -98,7 +87,7 @@ export function reactToWebComponent(
 
     constructor() {
       super();
-      this.root = this.attachShadow({ mode: shadowMode });
+      this.container = shadowMode === false ? this : this.attachShadow({ mode: shadowMode });
       this.initializeCallbacks();
       this.initializeAttributeProperties();
     }
@@ -116,7 +105,7 @@ export function reactToWebComponent(
               );
             }
             this._callbacks[callbackName] = fn;
-            if (this.reactRoot) this.renderComponent();
+            if (this.instance) this.updateInstance();
           },
           configurable: true,
           enumerable: true,
@@ -126,7 +115,7 @@ export function reactToWebComponent(
 
     private getPropValue(attrName: string, key: string): any {
       if (key in this._propValues) return this._propValues[key];
-      return parseAttributeValue(this.getAttribute(attrName));
+      return parseAttr(this.getAttribute(attrName), attrName);
     }
 
     private initializeAttributeProperties(): void {
@@ -137,7 +126,7 @@ export function reactToWebComponent(
           get: () => this.getPropValue(attrName, key),
           set: (newValue: any) => {
             this._propValues[key] = newValue;
-            if (this.reactRoot) this.renderComponent();
+            if (this.instance) this.updateInstance();
           },
           configurable: true,
           enumerable: true,
@@ -149,41 +138,67 @@ export function reactToWebComponent(
       return getObservedAttributes(options.attributes);
     }
 
-    connectedCallback(): void {
-      if (!this.reactRoot) {
-        this.reactRoot = ReactDOM.createRoot(this.root as unknown as HTMLElement);
-      }
+    private buildContext(): MountContext {
+      const attrProps = extractAttributesToProps(options.attributes || [], (attrName, key) =>
+        this.getPropValue(attrName, key)
+      );
+      return {
+        container: this.container,
+        host: this,
+        props: {
+          ...attrProps,
+          ...this._callbacks,
+        },
+        style: this._parsedStyle,
+        className: this._className,
+        isDark: this._isDark,
+        stylePromises: this.stylePromises,
+        setLoading: (isLoading: boolean) => this.setLoadingState(isLoading),
+      };
+    }
 
+    private updateInstance(): void {
+      if (!this.instance) return;
+      this.instance.update?.(this.buildContext());
+    }
+
+    connectedCallback(): void {
       this.applyStyles();
       this.syncNativeStyleObject();
       this.syncNativeClass();
       this.observeMutations();
 
-      if (
-        this.pendingStylesheetsCount > 0 ||
-        (ResolvedComponent &&
-          typeof ResolvedComponent === 'object' &&
-          (ResolvedComponent as any).$$typeof === Symbol.for('react.lazy'))
-      ) {
+      if (this.pendingStylesheetsCount > 0) {
         this.setLoadingState(true);
       }
 
-      this.renderComponent();
+      if (!this.instance) {
+        const result = mountFn(this.buildContext());
+        if (typeof result === 'function') {
+          this.instance = { unmount: result };
+        } else if (result && typeof result === 'object') {
+          this.instance = result;
+        } else {
+          this.instance = {};
+        }
+      } else {
+        this.updateInstance();
+      }
     }
 
-    attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
+    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
       if (oldValue === newValue) return;
-      delete this._propValues[toCamelCase(_name)];
-      if (this.reactRoot) this.renderComponent();
+      delete this._propValues[toCamelCase(name)];
+      if (this.instance) this.updateInstance();
     }
 
     disconnectedCallback(): void {
       this.domObserver?.disconnect();
       this.docObserver?.disconnect();
       setTimeout(() => {
-        if (!this.isConnected && this.reactRoot) {
-          this.reactRoot.unmount();
-          this.reactRoot = null;
+        if (!this.isConnected && this.instance) {
+          this.instance.unmount?.();
+          this.instance = null;
         }
       }, 0);
     }
@@ -212,18 +227,18 @@ export function reactToWebComponent(
 
     private observeMutations(): void {
       this.domObserver = new MutationObserver((mutations) => {
-        let shouldRender = false;
+        let shouldUpdate = false;
         mutations.forEach((mutation) => {
           if (mutation.attributeName === 'style') {
             this.syncNativeStyleObject();
-            shouldRender = true;
+            shouldUpdate = true;
           }
           if (mutation.attributeName === 'class') {
             this.syncNativeClass();
-            shouldRender = true;
+            shouldUpdate = true;
           }
         });
-        if (shouldRender && this.reactRoot) this.renderComponent();
+        if (shouldUpdate && this.instance) this.updateInstance();
       });
       this.domObserver.observe(this, { attributes: true, attributeFilter: ['style', 'class'] });
 
@@ -231,8 +246,8 @@ export function reactToWebComponent(
         this.docObserver = new MutationObserver(() => {
           const prevDark = this._isDark;
           this.syncNativeClass();
-          if (prevDark !== this._isDark && this.reactRoot) {
-            this.renderComponent();
+          if (prevDark !== this._isDark && this.instance) {
+            this.updateInstance();
           }
         });
         this.docObserver.observe(document.documentElement, {
@@ -247,7 +262,7 @@ export function reactToWebComponent(
       const stylesArray = normalizeStylesOption(options);
       if (stylesArray.length === 0) return;
 
-      injectStylesIntoShadowRoot(this.root, stylesArray, {
+      injectStylesIntoShadowRoot(this.container, stylesArray, {
         onUrlPending: (promise) => {
           this.pendingStylesheetsCount++;
           (promise as any).status = 'pending';
@@ -258,45 +273,14 @@ export function reactToWebComponent(
             (promise as any).status = 'resolved';
           }
           this.pendingStylesheetsCount = Math.max(0, this.pendingStylesheetsCount - 1);
-          if (this.reactRoot) this.renderComponent();
+          if (this.instance) this.updateInstance();
         },
       });
       this.stylesApplied = true;
     }
-
-    private renderComponent(): void {
-      if (!this.reactRoot) return;
-
-      initializeLazyComponentPayload(ResolvedComponent);
-
-      const props = extractAttributesToProps(options.attributes || [], (attrName, key) =>
-        this.getPropValue(attrName, key)
-      );
-
-      const combinedProps = {
-        ...props,
-        style: this._parsedStyle,
-        className: this._className,
-        ...this._callbacks,
-      };
-
-      this.reactRoot.render(
-        <Suspense fallback={<StateNotifier host={this} loading={true} fallback={options.fallback ?? null} />}>
-          <StylesheetSuspense promises={this.stylePromises} />
-          <StateNotifier host={this} loading={false} />
-          <div
-            data-shadow-portal-container="true"
-            className={this._isDark ? darkClass : undefined}
-            style={{ display: 'contents' }}
-          >
-            <ResolvedComponent {...combinedProps} />
-          </div>
-        </Suspense>
-      );
-    }
   }
 
-  customElements.define(tagName, ReactWebComponent);
+  customElements.define(tagName, RemoteCustomElement);
 }
 
-export default reactToWebComponent;
+export default defineRemoteElement;

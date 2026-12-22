@@ -1,5 +1,4 @@
-import { useEffect, lazy, type ComponentType, type ReactNode } from 'react';
-import type { ComponentSource, StyleInjectionCallbacks } from '../types';
+import type { StyleInjectionCallbacks } from '../types';
 
 /**
  * Converts kebab-case or CSS property names into camelCase (e.g. `'font-size'` -> `'fontSize'`).
@@ -97,7 +96,7 @@ export const isDocumentDark = (): boolean => {
 };
 
 /**
- * Resolves a relative stylesheet file path against `document.currentScript.src` or a fallback `baseUrl`.
+ * Resolves a relative asset/stylesheet path against `document.currentScript.src` or a fallback `baseUrl`.
  */
 export const resolveRelativeAssetUrl = (assetPath: string, baseUrl?: string): string => {
   if (typeof document !== 'undefined') {
@@ -117,10 +116,10 @@ export const resolveRelativeAssetUrl = (assetPath: string, baseUrl?: string): st
 };
 
 /**
- * Injects inline CSS strings or external stylesheet URLs into a `ShadowRoot`.
+ * Injects inline CSS strings or external stylesheet URLs into a `ShadowRoot` or `HTMLElement`.
  */
 export const injectStylesIntoShadowRoot = (
-  root: ShadowRoot,
+  root: ShadowRoot | HTMLElement,
   styles: string[],
   callbacks?: StyleInjectionCallbacks
 ): void => {
@@ -144,7 +143,11 @@ export const injectStylesIntoShadowRoot = (
       (promise as any).status = 'pending';
       callbacks?.onUrlPending?.(promise, linkTag);
       root.appendChild(linkTag);
-    } else if ('adoptedStyleSheets' in root && typeof CSSStyleSheet !== 'undefined') {
+    } else if (
+      'adoptedStyleSheets' in root &&
+      typeof CSSStyleSheet !== 'undefined' &&
+      root instanceof ShadowRoot
+    ) {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(styleItem);
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
@@ -177,79 +180,4 @@ export const extractAttributesToProps = (
     if (val !== undefined) props[key] = val;
   });
   return props;
-};
-
-/**
- * Resolves a React component, `React.lazy` object, or dynamic-import loader into a `ComponentType`.
- */
-export const resolveComponentSource = (input: ComponentSource): ComponentType<any> => {
-  if (input && typeof input === 'object' && (input as any).$$typeof === Symbol.for('react.lazy')) {
-    return input as ComponentType<any>;
-  }
-  if (typeof input === 'function' && !(input as any).prototype?.isReactComponent) {
-    const fnStr = input.toString();
-    if (
-      input.length === 0 &&
-      (fnStr.includes('import(') ||
-        fnStr.includes('.then(') ||
-        fnStr.includes('__vitePreload') ||
-        fnStr.includes('__rollup'))
-    ) {
-      return lazy(async () => {
-        const mod = await (input as () => Promise<any>)();
-        return mod && 'default' in mod ? mod : { default: mod };
-      });
-    }
-  }
-  return input as ComponentType<any>;
-};
-
-/**
- * Safely triggers internal initialization of lazy/preloaded React payload objects if present.
- */
-export const initializeLazyComponentPayload = (resolvedComponent: any): void => {
-  if (
-    resolvedComponent &&
-    typeof resolvedComponent === 'object' &&
-    '_init' in resolvedComponent &&
-    '_payload' in resolvedComponent
-  ) {
-    try {
-      resolvedComponent._init(resolvedComponent._payload);
-    } catch {}
-  }
-};
-
-export interface StylesheetSuspenseProps {
-  promises: Promise<void>[];
-}
-
-/**
- * Suspends React rendering until all pending shadow stylesheet `<link>` promises resolve.
- */
-export const StylesheetSuspense = ({ promises }: StylesheetSuspenseProps): null => {
-  for (const promise of promises) {
-    if ((promise as any).status === 'pending') throw promise;
-  }
-  return null;
-};
-
-export interface HostWithLoadingState {
-  setLoadingState(isLoading: boolean): void;
-}
-
-export interface StateNotifierProps {
-  host: HostWithLoadingState;
-  loading: boolean;
-  fallback?: ReactNode;
-}
-
-/**
- * Notifies the custom element host whenever Suspense loading state transitions.
- */
-export const StateNotifier = ({ host, loading, fallback }: StateNotifierProps) => {
-  useEffect(() => {
-    host.setLoadingState(loading);
-  }, [host, loading]);
-  return <>{fallback ?? null}</>;
 };

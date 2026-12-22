@@ -2,7 +2,7 @@
   "name": "remote-web-app",
   "version": "1.0.0",
   "type": "module",
-  "description": "Module-Federation-style Remote & Host mapping library powered by Web Components, Shadow DOM, and dynamic ES module imports.",
+  "description": "Framework-agnostic, Module-Federation-style Remote & Host mapping library powered by Web Components, Shadow DOM, and dynamic ES module imports.",
   "scripts": {
     "build": "vite build && tsc --emitDeclarationOnly",
     "prepublishOnly": "rm -rf ./dist && npm run build",
@@ -27,6 +27,10 @@
       "types": "./dist/host/index.d.ts",
       "import": "./dist/host/index.js"
     },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
     "./utils": {
       "types": "./dist/utils/shadowDomUtils.d.ts",
       "import": "./dist/utils/shadowDomUtils.js"
@@ -36,6 +40,7 @@
     "*": {
       "remote": ["./dist/remote/index.d.ts"],
       "host": ["./dist/host/index.d.ts"],
+      "react": ["./dist/react/index.d.ts"],
       "utils": ["./dist/utils/shadowDomUtils.d.ts"]
     }
   },
@@ -47,13 +52,18 @@
   "keywords": [
     "microfrontend",
     "module-federation",
+    "framework-agnostic",
     "web-components",
     "shadow-dom",
     "remote",
     "host",
-    "react",
     "custom-elements",
     "dynamic-import",
+    "vanilla",
+    "react",
+    "vue",
+    "svelte",
+    "angular",
     "cdn",
     "vite",
     "bun",

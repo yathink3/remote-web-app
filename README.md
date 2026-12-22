@@ -1,8 +1,8 @@
 # remote-web-app
 
-Module-Federation-style **Remote & Host** mapping library powered by **Web Components**, **Shadow DOM**, and dynamic ES module imports.
+**Framework-agnostic**, Module-Federation-style **Remote & Host** mapping library powered by **Web Components**, **Shadow DOM**, and dynamic ES module imports.
 
-Works across Vite, Bun, Webpack, and CRA without bundler-specific federation plugins.
+Works with **Vanilla JS/TS, React, Vue, Svelte, Angular, Solid, Preact, Lit**, or any framework — across Vite, Bun, Webpack, and CRA.
 
 ## Installation
 
@@ -14,38 +14,45 @@ bun add remote-web-app
 
 ## Subpath Exports
 
-| Import | Purpose |
-|---|---|
-| `remote-web-app` | Full barrel export (`remote`, `host`, `utils`, types) |
-| `remote-web-app/remote` | `createRemoteRegistry`, `reactToWebComponent` |
-| `remote-web-app/host` | `createHostRegistry`, `createWebComponent`, `WebComponentWrapper`, `useRemote`, `loadRemote`, `getRemoteStatus`, `clearRemoteCache` |
-| `remote-web-app/utils` | Shadow DOM & attribute utilities |
+| Import | Framework Required | Exports |
+|---|---|---|
+| `remote-web-app` | None (pure DOM) | `remote`, `host`, `utils`, types |
+| `remote-web-app/remote` | None (pure DOM) | `defineRemoteElement`, `createRemoteRegistry` |
+| `remote-web-app/host` | None (pure DOM) | `createHostRegistry`, `mountRemote`, `loadRemote`, `getRemoteStatus`, `clearRemoteCache` |
+| `remote-web-app/utils` | None (pure DOM) | Shadow DOM, style injection, attribute & URL utilities |
+| `remote-web-app/react` | React 18/19 (optional) | `createReactAdapter`, `reactToWebComponent`, `createReactHostRegistry`, `createWebComponent`, `WebComponentWrapper`, `useRemote` |
 
 ---
 
 ## Remote App (Expose Components)
 
-Use `createRemoteRegistry` in your remote microfrontend entry file (e.g. CDN ES module build):
+### Framework-Agnostic (Vanilla JS, Vue, Svelte, etc.)
 
 ```ts
-import { lazy } from 'react';
 import { createRemoteRegistry } from 'remote-web-app/remote';
-import './style.css';
 
 const remote = createRemoteRegistry({
-  name: 'jeni',
-  sharedCssFile: 'bhishma-shared-agent-styles.min.css',
+  name: 'my-remote',
+  sharedCssFile: 'styles.min.css',
   baseUrl: import.meta.url,
   exposes: {
-    'bhishma-chat-agent': {
-      component: lazy(() => import('./main-components/bhishma-agent-bubble')),
-      attributes: ['client-token', 'chat-inputs', 'user', 'conversation-id', 'agent-name'],
-      callbacks: ['onTaskApplicationsNotified', 'onTaskJobsNotified', 'onTaskCandidatesNotified'],
-    },
-    'bhishma-copilet': {
-      component: lazy(() => import('./main-components/bhishma-copilet')),
-      attributes: ['client-token', 'chat-inputs', 'user', 'job-id', 'agent-name'],
-      callbacks: ['onBack', 'onPipelineDataChange'],
+    'my-widget': {
+      attributes: ['title', 'user'],
+      callbacks: ['onClose'],
+      mount({ container, props }) {
+        const el = document.createElement('div');
+        el.textContent = props.title ?? 'Hello';
+        container.appendChild(el);
+
+        return {
+          update({ props: next }) {
+            el.textContent = next.title ?? 'Hello';
+          },
+          unmount() {
+            el.remove();
+          },
+        };
+      },
     },
   },
 });
@@ -53,28 +60,85 @@ const remote = createRemoteRegistry({
 remote.register();
 ```
 
-Or register a single component directly:
+### Vue 3 Example
 
 ```ts
-import { reactToWebComponent } from 'remote-web-app/remote';
+import { createApp } from 'vue';
+import { defineRemoteElement } from 'remote-web-app/remote';
+import MyWidget from './MyWidget.vue';
 
-reactToWebComponent('my-widget', MyWidget, {
-  attributes: ['user', 'config'],
-  callbacks: ['onClose'],
-  styles: ['https://cdn.example.com/my-widget.css'],
+defineRemoteElement(
+  'my-vue-widget',
+  ({ container, props }) => {
+    const app = createApp(MyWidget, props);
+    app.mount(container);
+    return { unmount: () => app.unmount() };
+  },
+  { attributes: ['title', 'user'] }
+);
+```
+
+### React Example (`remote-web-app/react`)
+
+```ts
+import { lazy } from 'react';
+import { createRemoteRegistry } from 'remote-web-app/remote';
+import { createReactAdapter } from 'remote-web-app/react';
+
+const remote = createRemoteRegistry({
+  name: 'jeni',
+  sharedCssFile: 'bhishma-shared-agent-styles.min.css',
+  baseUrl: import.meta.url,
+  exposes: {
+    'bhishma-chat-agent': {
+      attributes: ['client-token', 'chat-inputs', 'user', 'agent-name'],
+      callbacks: ['onTaskJobsNotified'],
+      mount: createReactAdapter(lazy(() => import('./main-components/bhishma-agent-bubble'))),
+    },
+  },
 });
+
+remote.register();
 ```
 
 ---
 
 ## Host App (Consume Remotes)
 
-Use `createHostRegistry` to map remote names to ES module URLs and create React components using `"<remoteName>/<tagName>"` syntax:
+### Framework-Agnostic (Vanilla JS / Any Framework)
 
-```tsx
+```ts
 import { createHostRegistry } from 'remote-web-app/host';
 
-export const host = createHostRegistry({
+const host = createHostRegistry({
+  remotes: {
+    jeni: {
+      url: 'https://cdn.example.com/bhishma-web-agent.es.js',
+      className: 'theme-swacch',
+    },
+  },
+});
+
+const handle = host.mount(document.getElementById('app')!, 'jeni/bhishma-chat-agent', {
+  props: {
+    clientToken: '...',
+    agentName: 'Jeni',
+  },
+});
+
+// Update props dynamically
+handle.update({ agentName: 'Assistant' });
+
+// Tear down when finished
+handle.unmount();
+```
+
+### React Host (`remote-web-app/react`)
+
+```tsx
+import { createReactHostRegistry } from 'remote-web-app/react';
+
+export const host = createReactHostRegistry({
   remotes: {
     jeni: {
       url: process.env.BASE_JENI_URL,
@@ -88,25 +152,6 @@ export const JeniChatAgent = host.createComponent('jeni/bhishma-chat-agent', {
   loadingOverlay: true,
   defaultProps: { agentName: 'Jeni' },
 });
-```
-
-Then render it like any normal React component:
-
-```tsx
-<JeniChatAgent
-  clientToken={user.clientToken}
-  user={user}
-  onTaskJobsNotified={handleJobs}
-/>
-```
-
-Or use the low-level hook / loader directly:
-
-```ts
-import { useRemote, loadRemote } from 'remote-web-app/host';
-
-const { status, error } = useRemote('https://cdn.example.com/remote.es.js');
-await loadRemote('https://cdn.example.com/remote.es.js');
 ```
 
 ---

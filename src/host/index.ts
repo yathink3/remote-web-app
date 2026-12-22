@@ -1,13 +1,11 @@
 export { loadRemote, getRemoteStatus, clearRemoteCache } from './loadRemote';
-export { useRemote, type UseRemoteResult } from './useRemote';
-export { WebComponentWrapper } from './WebComponentWrapper';
-export { createWebComponent } from './createWebComponent';
+export { mountRemote } from './mountRemote';
 export { createHostRegistry, type HostRegistry } from './createHostRegistry';
 export type {
   RemoteStatus,
   RemoteEntryConfig,
   HostRegistryConfig,
-  WebComponentWrapperProps,
-  CreateWebComponentOptions,
+  MountRemoteOptions,
+  RemoteMountHandle,
   LoadRemoteOptions,
 } from '../types';

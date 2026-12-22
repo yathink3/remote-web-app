@@ -1,22 +1,51 @@
-import type { ComponentType, CSSProperties, ReactNode } from 'react';
-
-/**
- * A React component or lazy dynamic-import loader function.
- */
-export type ComponentSource =
-  | ComponentType<any>
-  | (() => Promise<{ default: ComponentType<any> } | ComponentType<any>>);
-
 /**
  * Loading lifecycle status for a remote ES module.
  */
 export type RemoteStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /**
- * Options controlling how a React component is exposed as a Shadow DOM custom element.
+ * Context passed to a framework mount adapter inside a remote custom element.
  */
-export interface WebComponentOptions {
-  /** HTML attribute names observed and mapped to camelCase React props. */
+export interface MountContext {
+  /** ShadowRoot (or host HTMLElement when `shadowMode: false`) to render into. */
+  container: ShadowRoot | HTMLElement;
+  /** The host custom element node. */
+  host: HTMLElement;
+  /** Resolved props merged from HTML attributes, JS properties, and callbacks. */
+  props: Record<string, any>;
+  /** Parsed inline style object from the host `style` attribute. */
+  style: Record<string, string>;
+  /** Normalized class string including dark mode class when active. */
+  className: string;
+  /** Whether dark mode is currently active. */
+  isDark: boolean;
+  /** Pending external stylesheet `<link>` promises. */
+  stylePromises: Promise<void>[];
+  /** Update host loading state (`loading` attribute, `loading-change` event, `onLoadingChange`). */
+  setLoading(isLoading: boolean): void;
+}
+
+/**
+ * Lifecycle handle returned by a mount adapter.
+ */
+export interface MountedInstance {
+  /** Called whenever attributes, properties, callbacks, styles, or dark mode change. */
+  update?(context: MountContext): void;
+  /** Called when the custom element disconnects and should tear down. */
+  unmount?(): void;
+}
+
+/**
+ * Framework-agnostic mount function.
+ * Can return a `{ update, unmount }` lifecycle handle, a cleanup function, or void.
+ */
+export type MountFn = (context: MountContext) => MountedInstance | (() => void) | void;
+
+/**
+ * Framework-agnostic options for defining a remote custom element.
+ */
+export interface RemoteElementOptions {
+  /** HTML attribute names observed and mapped to camelCase props. */
   attributes?: string[];
   /** Callback property names synced directly onto the custom element DOM node. */
   callbacks?: string[];
@@ -24,57 +53,51 @@ export interface WebComponentOptions {
   style?: string;
   /** Multiple inline CSS strings or external stylesheet URLs. */
   styles?: string[];
-  /** Optional React fallback rendered while lazy component or stylesheets load. */
-  fallback?: ReactNode;
-  /** Shadow DOM encapsulation mode. @default 'open' */
-  shadowMode?: ShadowRootMode;
-  /** Optional class added to the internal portal wrapper when dark mode is active. @default 'dark' */
+  /** Shadow DOM encapsulation mode, or `false` to render directly into light DOM. @default 'open' */
+  shadowMode?: ShadowRootMode | false;
+  /** Class name applied when dark mode is active. @default 'dark' */
   darkClass?: string;
-  /**
-   * Optional theme attribute mirrored on the host element when dark mode is active.
-   * @default 'data-dark'
-   */
+  /** Attribute mirrored onto the host element when dark mode is active. @default 'data-dark' */
   darkAttribute?: string;
-  /**
-   * Whether to sync dark mode from `document.documentElement` and host `class`.
-   * @default true
-   */
+  /** Whether to sync dark mode from `document.documentElement` and host `class`. @default true */
   syncDarkMode?: boolean;
+  /** Optional custom attribute value parser (defaults to JSON.parse with raw string fallback). */
+  parseAttribute?: (value: string | null, attrName: string) => any;
 }
 
 /**
- * Definition of a single exposed remote component in a remote registry manifest.
+ * Definition of a single exposed remote custom element in `createRemoteRegistry`.
  */
-export interface RemoteExposeDefinition extends WebComponentOptions {
-  /** React component or dynamic import loader function. */
-  component: ComponentSource;
+export interface RemoteExposeDefinition extends RemoteElementOptions {
+  /** Mount function for any framework (Vanilla, Vue, Svelte, Solid, React, etc.). */
+  mount: MountFn;
 }
 
 /**
- * Configuration for creating a remote registry (`exposes` mapping).
+ * Configuration for creating a framework-agnostic remote registry (`exposes` mapping).
  */
 export interface RemoteRegistryConfig {
-  /** Unique name identifying this remote application (e.g. 'jeni'). */
+  /** Unique name identifying this remote application (e.g. `'jeni'`). */
   name: string;
-  /** Shared stylesheet URL(s) or inline CSS applied to every exposed component by default. */
+  /** Shared stylesheet URL(s) or inline CSS applied to every exposed element by default. */
   styles?: string[];
   /**
    * Relative CSS file name resolved against `document.currentScript.src` or `baseUrl`
-   * (e.g. `'bhishma-shared-agent-styles.min.css'`).
+   * (e.g. `'shared-styles.min.css'`).
    */
   sharedCssFile?: string;
   /** Fallback base URL used when `document.currentScript.src` is unavailable (e.g. `import.meta.url`). */
   baseUrl?: string;
-  /** Map of custom element tag names (e.g. `'bhishma-chat-agent'`) to component definitions. */
-  exposes: Record<string, ComponentSource | RemoteExposeDefinition>;
+  /** Map of custom element tag names (e.g. `'my-widget'`) to mount functions or definitions. */
+  exposes: Record<string, MountFn | RemoteExposeDefinition>;
 }
 
 /**
- * Resolved metadata for a single exposed remote component.
+ * Resolved metadata for a single exposed remote element.
  */
 export interface ExposedRemoteEntry {
   tagName: string;
-  options: WebComponentOptions;
+  options: RemoteElementOptions;
 }
 
 /**
@@ -85,11 +108,11 @@ export interface RemoteRegistry {
   readonly name: string;
   /** Resolved shared stylesheet URL (if `sharedCssFile` was provided). */
   readonly sharedCssUrl?: string;
-  /** Register all exposed custom elements with `customElements`. */
+  /** Registers all exposed custom elements with `customElements`. */
   register(): void;
   /** Returns all exposed entries and their resolved options. */
   getExposes(): ExposedRemoteEntry[];
-  /** Returns the list of registered custom element tag names. */
+  /** Returns the list of custom element tag names in this registry. */
   getTags(): string[];
 }
 
@@ -99,88 +122,74 @@ export interface RemoteRegistry {
 export interface RemoteEntryConfig {
   /** Full HTTP(S) or relative URL of the remote ES module entry bundle. */
   url: string;
-  /** Optional default props merged into every component loaded from this remote. */
+  /** Optional default props merged into every element mounted from this remote. */
   defaultProps?: Record<string, any>;
-  /** Optional custom loading component for this remote. */
-  loadingComponent?: ReactNode;
   /** Optional CSS class(es) added to every custom element from this remote. */
   className?: string;
 }
 
 /**
- * Host registry configuration (Module-Federation-style `remotes` map).
+ * Framework-agnostic host registry configuration (Module-Federation-style `remotes` map).
  */
 export interface HostRegistryConfig {
   /** Map of remote names (e.g. `'jeni'`) to their URL string or `RemoteEntryConfig`. */
   remotes: Record<string, string | RemoteEntryConfig>;
-  /** Global default props merged into every remote component (e.g. `{ clientToken, user }`). */
+  /** Global default props merged into every mounted remote element. */
   defaultProps?: Record<string, any>;
-  /** Global loading component shown when `loadingOverlay` is enabled. */
-  loadingComponent?: ReactNode;
-  /** Global className appended to rendered custom element tags (e.g. `'theme-swacch'`). */
+  /** Global className appended to mounted custom element tags. */
   className?: string;
   /** Whether to mirror `document.documentElement` dark mode class onto the custom element. @default true */
   syncDarkMode?: boolean;
 }
 
 /**
- * Props accepted by `WebComponentWrapper`.
+ * Options for `mountRemote` (vanilla DOM host mounting).
  */
-export interface WebComponentWrapperProps {
-  /** Custom element HTML tag name (e.g. `'bhishma-chat-agent'`). */
-  tag: string;
-  /** URL of the remote ES module bundle to load. */
-  remoteUrl: string;
-  /** Whether loading of the remote module is enabled. @default true */
-  enabled?: boolean;
-  /** Whether to render a loading overlay while the remote or its shadow styles load. @default false */
-  loadingOverlay?: boolean;
-  /** Custom loader UI shown while loading when `loadingOverlay` is true. */
-  loadingComponent?: ReactNode;
-  /** Optional fallback UI shown if the remote fails to load. */
-  errorComponent?: ReactNode | ((error: Error) => ReactNode);
-  /** Inline CSS styles applied to the custom element host node. */
-  style?: CSSProperties;
-  /** CSS class names applied to the custom element host node. */
+export interface MountRemoteOptions {
+  /** Initial props and callbacks forwarded directly to the custom element DOM node. */
+  props?: Record<string, any>;
+  /** Inline CSS style properties or raw CSS text applied to the custom element. */
+  style?: Partial<CSSStyleDeclaration> | Record<string, string> | string;
+  /** CSS class names appended to the custom element. */
   className?: string;
-  /** HTML class attribute alias. */
-  class?: string;
   /** Whether to sync dark mode class from `document.documentElement`. @default true */
   syncDarkMode?: boolean;
-  /** Arbitrary props and callback functions forwarded directly to DOM element properties. */
-  [key: string]: any;
+  /** Optional callback fired whenever the remote module or element loading state changes. */
+  onLoadingChange?: (isLoading: boolean) => void;
+  /** Optional callback fired if loading the remote module fails. */
+  onError?: (error: Error) => void;
+  /** Timeout in milliseconds for loading the remote ES module. */
+  timeoutMs?: number;
 }
 
 /**
- * Options for `createWebComponent`.
+ * Handle returned by `mountRemote` / `host.mount`.
  */
-export interface CreateWebComponentOptions {
-  /** Default props baked into the returned React component. */
-  defaultProps?: Record<string, any>;
-  /** Default loading overlay toggle. */
-  loadingOverlay?: boolean;
-  /** Default loading UI component. */
-  loadingComponent?: ReactNode;
-  /** Default error UI component. */
-  errorComponent?: ReactNode | ((error: Error) => ReactNode);
-  /** Default class name appended to the custom element. */
-  className?: string;
-  /** Default dark mode sync behavior. @default true */
-  syncDarkMode?: boolean;
+export interface RemoteMountHandle {
+  /** The mounted custom element (null before the remote module finishes loading). */
+  readonly element: HTMLElement | null;
+  /** Current loading lifecycle status. */
+  readonly status: RemoteStatus;
+  /** Resolves once the remote module is loaded and element is appended to the container. */
+  ready: Promise<HTMLElement>;
+  /** Updates props, callbacks, style, or className on the mounted element. */
+  update(nextProps: Record<string, any>): void;
+  /** Removes the custom element and cleans up observers and property references. */
+  unmount(): void;
 }
 
 /**
  * Options for `loadRemote`.
  */
 export interface LoadRemoteOptions {
-  /** Request timeout in milliseconds (does not abort fetch, rejects loader promise). */
+  /** Request timeout in milliseconds (rejects loader promise after timeout). */
   timeoutMs?: number;
   /** Force re-fetching even if cached as `'ready'`. @default false */
   forceReload?: boolean;
 }
 
 /**
- * Callbacks fired while injecting external stylesheets into a ShadowRoot.
+ * Callbacks fired while injecting external stylesheets into a ShadowRoot or container.
  */
 export interface StyleInjectionCallbacks {
   onUrlPending?: (promise: Promise<void>, linkTag: HTMLLinkElement) => void;
