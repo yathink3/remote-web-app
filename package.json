@@ -1,0 +1,92 @@
+{
+  "name": "remote-web-app",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Module-Federation-style Remote & Host mapping library powered by Web Components, Shadow DOM, and dynamic ES module imports.",
+  "scripts": {
+    "build": "vite build && tsc --emitDeclarationOnly",
+    "prepublishOnly": "rm -rf ./dist && npm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./remote": {
+      "types": "./dist/remote/index.d.ts",
+      "import": "./dist/remote/index.js"
+    },
+    "./host": {
+      "types": "./dist/host/index.d.ts",
+      "import": "./dist/host/index.js"
+    },
+    "./utils": {
+      "types": "./dist/utils/shadowDomUtils.d.ts",
+      "import": "./dist/utils/shadowDomUtils.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "remote": ["./dist/remote/index.d.ts"],
+      "host": ["./dist/host/index.d.ts"],
+      "utils": ["./dist/utils/shadowDomUtils.d.ts"]
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "microfrontend",
+    "module-federation",
+    "web-components",
+    "shadow-dom",
+    "remote",
+    "host",
+    "react",
+    "custom-elements",
+    "dynamic-import",
+    "cdn",
+    "vite",
+    "bun",
+    "typescript"
+  ],
+  "author": "Yathin",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yathink3/remote-web-app.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yathink3/remote-web-app/issues"
+  },
+  "homepage": "https://github.com/yathink3/remote-web-app#readme",
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.5.0",
+    "vite": "^6.0.0"
+  }
+}
