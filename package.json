@@ -1,6 +1,6 @@
 {
   "name": "remote-web-app",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Framework-agnostic, Module-Federation-style Remote & Host mapping library powered by Web Components, Shadow DOM, and dynamic ES module imports.",
   "scripts": {
@@ -34,6 +34,10 @@
     "./utils": {
       "types": "./dist/utils/shadowDomUtils.d.ts",
       "import": "./dist/utils/shadowDomUtils.js"
+    },
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "import": "./dist/vite/index.js"
     }
   },
   "typesVersions": {
@@ -41,7 +45,8 @@
       "remote": ["./dist/remote/index.d.ts"],
       "host": ["./dist/host/index.d.ts"],
       "react": ["./dist/react/index.d.ts"],
-      "utils": ["./dist/utils/shadowDomUtils.d.ts"]
+      "utils": ["./dist/utils/shadowDomUtils.d.ts"],
+      "vite": ["./dist/vite/index.d.ts"]
     }
   },
   "files": [

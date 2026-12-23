@@ -14,7 +14,7 @@ import { isDocumentDark, isValidRemoteUrl } from '../utils/shadowDomUtils';
 import { useRemote } from './useRemote';
 
 export interface WebComponentWrapperProps {
-  /** Custom element HTML tag name (e.g. `'bhishma-chat-agent'`). */
+  /** Custom element HTML tag name (e.g. `'my-chat-agent'`). */
   tag: string;
   /** URL of the remote ES module bundle to load. */
   remoteUrl: string;

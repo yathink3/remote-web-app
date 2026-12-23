@@ -21,6 +21,7 @@ bun add remote-web-app
 | `remote-web-app/host` | None (pure DOM) | `createHostRegistry`, `mountRemote`, `loadRemote`, `getRemoteStatus`, `clearRemoteCache` |
 | `remote-web-app/utils` | None (pure DOM) | Shadow DOM, style injection, attribute & URL utilities |
 | `remote-web-app/react` | React 18/19 (optional) | `createReactAdapter`, `reactToWebComponent`, `createReactHostRegistry`, `createWebComponent`, `WebComponentWrapper`, `useRemote` |
+| `remote-web-app/vite` | Vite (build-time only) | `remoteWebAppPlugin` (auto-detects emitted CSS asset & injects it into `createRemoteRegistry`) |
 
 ---
 
@@ -87,19 +88,58 @@ import { createReactAdapter } from 'remote-web-app/react';
 
 const remote = createRemoteRegistry({
   name: 'jeni',
-  sharedCssFile: 'bhishma-shared-agent-styles.min.css',
+  sharedCssFile: 'my-shared-styles.min.css',
   baseUrl: import.meta.url,
   exposes: {
-    'bhishma-chat-agent': {
+    'my-chat-agent': {
       attributes: ['client-token', 'chat-inputs', 'user', 'agent-name'],
       callbacks: ['onTaskJobsNotified'],
-      mount: createReactAdapter(lazy(() => import('./main-components/bhishma-agent-bubble'))),
+      mount: createReactAdapter(lazy(() => import('./components/my-chat-agent'))),
     },
   },
 });
 
 remote.register();
 ```
+
+### Auto-Detecting Shared CSS with Vite (`remote-web-app/vite`)
+
+Instead of manually duplicating `build.lib.cssFileName` and `define.__common_shared_css__`, add `remoteWebAppPlugin()` to your Vite config and omit `sharedCssFile` from `createRemoteRegistry`:
+
+```ts
+// vite.config.cdn.ts
+import { remoteWebAppPlugin } from 'remote-web-app/vite';
+
+export default defineConfig({
+  plugins: [
+    // Defaults: outDir: 'dist/cdn', emptyOutDir: false, outputFormats: ['es'],
+    // entry: 'src/web-components/index.ts', fileName: '<name>.es.js' / '<name>.min.js'
+    remoteWebAppPlugin({
+      fileName: 'my-remote', // optional; or pass a custom (format, entryName) => string
+      outputFormats: ['es', 'iife'], // optional; defaults to ['es']
+      // cssFileName: 'my-shared-styles.min', // optional; auto-detected when omitted
+    }),
+  ],
+});
+```
+
+```ts
+// src/web-components/index.ts
+import './style.css';
+import { createRemoteRegistry } from 'remote-web-app/remote';
+
+const remote = createRemoteRegistry({
+  name: 'my-remote',
+  baseUrl: import.meta.url,
+  exposes: {
+    /* ... */
+  },
+});
+
+remote.register();
+```
+
+`remoteWebAppPlugin` inspects the emitted `.css` asset during `generateBundle` (compatible with Rollup and Rolldown/Vite 8, including multi-format `es` + `iife` builds) and injects its file name automatically. Explicit `sharedCssFile` always takes precedence if provided.
 
 ---
 
@@ -111,11 +151,11 @@ remote.register();
 import { createHostRegistry } from 'remote-web-app/host';
 
 const host = createHostRegistry({
-  url: 'https://cdn.example.com/bhishma-web-agent.es.js',
+  url: 'https://cdn.example.com/my-remote.es.js',
   className: 'theme-swacch',
 });
 
-const handle = host.mount(document.getElementById('app')!, 'bhishma-chat-agent', {
+const handle = host.mount(document.getElementById('app')!, 'my-chat-agent', {
   props: {
     clientToken: '...',
     agentName: 'Jeni',
@@ -140,13 +180,13 @@ export const host = createReactHostRegistry({
   loadingComponent: <div>Loading...</div>,
 });
 
-export const JeniChatAgent = host.createComponent('bhishma-chat-agent', {
+export const MyChatAgent = host.createComponent('my-chat-agent', {
   loadingOverlay: true,
-  defaultProps: { agentName: 'Jeni' },
+  defaultProps: { agentName: 'Assistant' },
 });
 
 // Or render the bound wrapper directly (no `remoteUrl` needed; registry defaults apply):
-<host.WebComponentWrapper tag="bhishma-chat-agent" loadingOverlay agentName="Jeni" />
+<host.WebComponentWrapper tag="my-chat-agent" loadingOverlay agentName="Assistant" />
 
 // Or use the bound hook directly inside any component (URL validation is built in):
 const { status: mfStatus, error } = host.useRemote();

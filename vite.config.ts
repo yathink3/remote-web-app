@@ -11,6 +11,7 @@ export default defineConfig({
         'host/index': resolve(__dirname, 'src/host/index.ts'),
         'react/index': resolve(__dirname, 'src/react/index.ts'),
         'utils/shadowDomUtils': resolve(__dirname, 'src/utils/shadowDomUtils.ts'),
+        'vite/index': resolve(__dirname, 'src/vite/index.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,

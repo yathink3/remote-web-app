@@ -9,6 +9,16 @@ import type {
 import { normalizeStylesOption, resolveRelativeAssetUrl } from '../utils/shadowDomUtils';
 import { defineRemoteElement } from './defineRemoteElement';
 
+const AUTO_SHARED_CSS_TOKEN = '__REMOTE_WEB_APP_SHARED_CSS__';
+// Regex intentionally uses [_] so it neither contains the literal token (skipped by generateBundle)
+// nor gets constant-folded by Rollup/Rolldown/Oxc/esbuild minifiers.
+const UNRESOLVED_SHARED_CSS_PATTERN = /^__REMOTE_WEB_APP_SHARED[_]CSS__$/;
+
+function getAutoDetectedSharedCss(): string | undefined {
+  const value: string = AUTO_SHARED_CSS_TOKEN;
+  return value && !UNRESOLVED_SHARED_CSS_PATTERN.test(value) ? value : undefined;
+}
+
 function isExposeDefinition(entry: MountFn | RemoteExposeDefinition): entry is RemoteExposeDefinition {
   return Boolean(entry && typeof entry === 'object' && typeof entry.mount === 'function');
 }
@@ -18,7 +28,8 @@ function isExposeDefinition(entry: MountFn | RemoteExposeDefinition): entry is R
  * that exposes custom elements with shared stylesheet resolution.
  */
 export function createRemoteRegistry(config: RemoteRegistryConfig): RemoteRegistry {
-  const { name, sharedCssFile, baseUrl, exposes } = config;
+  const { name, baseUrl, exposes } = config;
+  const sharedCssFile = config.sharedCssFile ?? getAutoDetectedSharedCss();
   const sharedCssUrl = sharedCssFile ? resolveRelativeAssetUrl(sharedCssFile, baseUrl) : undefined;
   const defaultStyles: string[] = [
     ...(config.styles || []),

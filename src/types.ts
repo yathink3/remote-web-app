@@ -84,6 +84,8 @@ export interface RemoteRegistryConfig {
   /**
    * Relative CSS file name resolved against `document.currentScript.src` or `baseUrl`
    * (e.g. `'shared-styles.min.css'`).
+   * Optional when using `remoteWebAppPlugin` from `remote-web-app/vite`, which auto-detects
+   * the emitted CSS asset at build time and injects its file name automatically.
    */
   sharedCssFile?: string;
   /** Fallback base URL used when `document.currentScript.src` is unavailable (e.g. `import.meta.url`). */
