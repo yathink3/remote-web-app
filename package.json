@@ -1,6 +1,6 @@
 {
   "name": "remote-web-app",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "description": "Framework-agnostic, Module-Federation-style Remote & Host mapping library powered by Web Components, Shadow DOM, and dynamic ES module imports.",
   "scripts": {

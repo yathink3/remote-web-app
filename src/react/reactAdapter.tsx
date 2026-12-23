@@ -3,9 +3,23 @@ import ReactDOM from 'react-dom/client';
 import type { MountContext, MountFn, RemoteElementOptions } from '../types';
 import { defineRemoteElement } from '../remote/defineRemoteElement';
 
+/**
+ * Structural React component type that avoids React 18 vs React 19 `ReactNode` (`bigint`)
+ * mismatches when consumers use a different `@types/react` version (e.g. via `npm link` or `file:`).
+ */
+type AnyReactComponent =
+  | ((props: any) => any)
+  | (new (props: any) => any)
+  | { readonly $$typeof: symbol; [key: string]: any };
+
 export type ReactComponentSource =
   | ComponentType<any>
-  | (() => Promise<{ default: ComponentType<any> } | ComponentType<any>>);
+  | AnyReactComponent
+  | (
+      () => Promise<
+        { default: ComponentType<any> | AnyReactComponent } | ComponentType<any> | AnyReactComponent
+      >
+    );
 
 export interface ReactAdapterOptions {
   /** Fallback UI rendered while lazy components or shadow stylesheets load. */
@@ -21,7 +35,7 @@ export interface ReactWebComponentOptions extends RemoteElementOptions {
 
 function resolveReactComponent(input: ReactComponentSource): ComponentType<any> {
   if (input && typeof input === 'object' && (input as any).$$typeof === Symbol.for('react.lazy')) {
-    return input as ComponentType<any>;
+    return input as unknown as ComponentType<any>;
   }
   if (typeof input === 'function' && !(input as any).prototype?.isReactComponent) {
     const fnStr = input.toString();
