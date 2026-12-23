@@ -145,6 +145,9 @@ export const JeniChatAgent = host.createComponent('bhishma-chat-agent', {
   defaultProps: { agentName: 'Jeni' },
 });
 
+// Or render the bound wrapper directly (no `remoteUrl` needed; registry defaults apply):
+<host.WebComponentWrapper tag="bhishma-chat-agent" loadingOverlay agentName="Jeni" />
+
 // Or use the bound hook directly inside any component (URL validation is built in):
 const { status: mfStatus, error } = host.useRemote();
 // const { status: mfStatus, error } = host.useRemote(isEnabled);

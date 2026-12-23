@@ -195,13 +195,34 @@ export function createWebComponent(
 }
 
 /**
- * React convenience wrapper around `HostRegistryConfig` providing `createComponent('<tag>')`
+ * React convenience wrapper around `HostRegistryConfig` providing `createComponent('<tag>')`,
+ * a bound `WebComponentWrapper` (with `remoteUrl` and registry defaults pre-applied),
  * and a bound `useRemote(enabled?)` hook.
  */
 export function createReactHostRegistry(config: ReactHostRegistryConfig) {
+  const HostWebComponentWrapper = forwardRef<HTMLElement, Omit<WebComponentWrapperProps, 'remoteUrl'>>(
+    (props, ref) => {
+      const mergedClassName = [config.className, props.className].filter(Boolean).join(' ') || undefined;
+      return (
+        <WebComponentWrapper
+          {...config.defaultProps}
+          {...props}
+          remoteUrl={config.url}
+          ref={ref}
+          loadingComponent={props.loadingComponent ?? config.loadingComponent}
+          syncDarkMode={props.syncDarkMode ?? config.syncDarkMode}
+          className={mergedClassName}
+          style={{ ...config.defaultProps?.style, ...props.style }}
+        />
+      );
+    }
+  );
+  HostWebComponentWrapper.displayName = 'HostWebComponentWrapper';
+
   return {
     getUrl: () => config.url,
     useRemote: (enabled = true) => useRemote(config.url, enabled && isValidRemoteUrl(config.url)),
+    WebComponentWrapper: HostWebComponentWrapper,
     createComponent(tagName: string, options: CreateWebComponentOptions = {}) {
       const mergedClassName = [config.className, options.className]
         .filter(Boolean)
