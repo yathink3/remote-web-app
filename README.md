@@ -111,15 +111,11 @@ remote.register();
 import { createHostRegistry } from 'remote-web-app/host';
 
 const host = createHostRegistry({
-  remotes: {
-    jeni: {
-      url: 'https://cdn.example.com/bhishma-web-agent.es.js',
-      className: 'theme-swacch',
-    },
-  },
+  url: 'https://cdn.example.com/bhishma-web-agent.es.js',
+  className: 'theme-swacch',
 });
 
-const handle = host.mount(document.getElementById('app')!, 'jeni/bhishma-chat-agent', {
+const handle = host.mount(document.getElementById('app')!, 'bhishma-chat-agent', {
   props: {
     clientToken: '...',
     agentName: 'Jeni',
@@ -139,19 +135,19 @@ handle.unmount();
 import { createReactHostRegistry } from 'remote-web-app/react';
 
 export const host = createReactHostRegistry({
-  remotes: {
-    jeni: {
-      url: process.env.BASE_JENI_URL,
-      className: 'theme-swacch',
-    },
-  },
+  url: process.env.BASE_JENI_URL,
+  className: 'theme-swacch',
   loadingComponent: <div>Loading...</div>,
 });
 
-export const JeniChatAgent = host.createComponent('jeni/bhishma-chat-agent', {
+export const JeniChatAgent = host.createComponent('bhishma-chat-agent', {
   loadingOverlay: true,
   defaultProps: { agentName: 'Jeni' },
 });
+
+// Or use the bound hook directly inside any component (URL validation is built in):
+const { status: mfStatus, error } = host.useRemote();
+// const { status: mfStatus, error } = host.useRemote(isEnabled);
 ```
 
 ---

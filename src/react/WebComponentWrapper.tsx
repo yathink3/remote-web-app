@@ -48,7 +48,6 @@ export interface CreateWebComponentOptions {
 
 export interface ReactHostRegistryConfig extends HostRegistryConfig {
   loadingComponent?: ReactNode;
-  remotes: Record<string, string | (RemoteEntryConfig & { loadingComponent?: ReactNode })>;
 }
 
 /**
@@ -196,43 +195,26 @@ export function createWebComponent(
 }
 
 /**
- * React convenience wrapper around `HostRegistryConfig` providing `createComponent('<remote>/<tag>')`.
+ * React convenience wrapper around `HostRegistryConfig` providing `createComponent('<tag>')`
+ * and a bound `useRemote(enabled?)` hook.
  */
 export function createReactHostRegistry(config: ReactHostRegistryConfig) {
-  const remoteMap = new Map<string, RemoteEntryConfig & { loadingComponent?: ReactNode }>();
-  Object.entries(config.remotes || {}).forEach(([name, entry]) => {
-    remoteMap.set(name, typeof entry === 'string' ? { url: entry } : entry);
-  });
-
   return {
-    createComponent(remoteTagPath: string, options: CreateWebComponentOptions = {}) {
-      const slashIdx = remoteTagPath.indexOf('/');
-      if (slashIdx <= 0 || slashIdx === remoteTagPath.length - 1) {
-        throw new Error(
-          `[remote-web-app] Invalid remote path "${remoteTagPath}". Expected "<remoteName>/<tagName>".`
-        );
-      }
-      const remoteName = remoteTagPath.slice(0, slashIdx);
-      const tagName = remoteTagPath.slice(slashIdx + 1);
-      const entry = remoteMap.get(remoteName);
-      if (!entry) {
-        throw new Error(
-          `[remote-web-app] Unknown remote "${remoteName}". Registered remotes: ${Array.from(remoteMap.keys()).join(', ') || '(none)'}`
-        );
-      }
-      const mergedClassName = [config.className, entry.className, options.className]
+    getUrl: () => config.url,
+    useRemote: (enabled = true) => useRemote(config.url, enabled && isValidRemoteUrl(config.url)),
+    createComponent(tagName: string, options: CreateWebComponentOptions = {}) {
+      const mergedClassName = [config.className, options.className]
         .filter(Boolean)
         .join(' ') || undefined;
 
-      return createWebComponent(tagName, entry.url, {
+      return createWebComponent(tagName, config.url, {
         loadingOverlay: options.loadingOverlay,
-        loadingComponent: options.loadingComponent ?? entry.loadingComponent ?? config.loadingComponent,
+        loadingComponent: options.loadingComponent ?? config.loadingComponent,
         errorComponent: options.errorComponent,
         syncDarkMode: options.syncDarkMode ?? config.syncDarkMode,
         className: mergedClassName,
         defaultProps: {
           ...config.defaultProps,
-          ...entry.defaultProps,
           ...options.defaultProps,
         },
       });

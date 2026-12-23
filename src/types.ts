@@ -129,11 +129,11 @@ export interface RemoteEntryConfig {
 }
 
 /**
- * Framework-agnostic host registry configuration (Module-Federation-style `remotes` map).
+ * Framework-agnostic host registry configuration for a remote ES module URL.
  */
 export interface HostRegistryConfig {
-  /** Map of remote names (e.g. `'jeni'`) to their URL string or `RemoteEntryConfig`. */
-  remotes: Record<string, string | RemoteEntryConfig>;
+  /** Full HTTP(S) or relative URL of the remote ES module entry bundle. */
+  url: string;
   /** Global default props merged into every mounted remote element. */
   defaultProps?: Record<string, any>;
   /** Global className appended to mounted custom element tags. */
